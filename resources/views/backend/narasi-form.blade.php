@@ -21,6 +21,13 @@
     .nar-form .form-group { margin-bottom:16px; }
     .nar-form input[type="checkbox"] { margin-right:5px; }
     .nar-form .help-block { font-size:12px; color:var(--soft); }
+    .nar-form .nar-radio { display:flex; flex-wrap:wrap; gap:8px 22px; padding-top:7px; }
+    .nar-form .nar-radio label { font-weight:normal; cursor:pointer; margin:0; color:var(--ink); }
+    .nar-form .nar-radio input { margin-right:5px; accent-color:var(--accent); }
+    .nar-form .nar-hint { color:var(--soft); }
+    .nar-form .nar-lebar { display:flex; align-items:center; gap:12px; padding-top:7px; }
+    .nar-form .nar-lebar input { flex:1; max-width:280px; accent-color:var(--accent); }
+    .nar-form .nar-lebar output { min-width:3.2em; font-variant-numeric:tabular-nums; font-weight:600; color:var(--ink); }
 
     .nar-form .box-footer { background:transparent; border-top:1px solid var(--line); padding:15px 22px; }
     .nar-form .btn-flat { border-radius:6px; padding:9px 20px; font-weight:600; }
@@ -45,15 +52,67 @@
 
 						<div class="note">
 							<i class="fa fa-info-circle"></i>
-							<span>Narasi &amp; kutipan ini tampil di halaman depan situs. Perubahan langsung berlaku setelah disimpan.</span>
+							<span>Narasi &amp; kutipan ini tampil di halaman depan situs. Perubahan langsung berlaku setelah disimpan.<br>
+								Untuk menambah video, klik tombol <i class="fa fa-film"></i> di editor lalu tempel link YouTube.
+								Lebar, posisi &amp; putar otomatis diatur di bawah editor (putar otomatis hanya untuk video pertama).
+								Centang <b>Terjemahkan otomatis</b> agar video juga tampil di versi Inggris, Mandarin &amp; Korea.</span>
 						</div>
 
 						<x-backend.input.editor-quill
 							label="Narasi & Qoute"
 							key="text"
 							:value="$data->text ?? ''"
+							:video="true"
 							required
 							placeholder="Tulis isi narasi..." />
+
+						<div class="form-group">
+							<label class="control-label col-sm-2" for="video_lebar">Lebar video</label>
+							<div class="col-sm-8">
+								<div class="nar-lebar">
+									<input type="range" id="video_lebar" name="video_lebar" min="20" max="100" step="5"
+										value="{{ old('video_lebar', $video['lebar']) }}">
+									<output for="video_lebar">{{ old('video_lebar', $video['lebar']) }}%</output>
+								</div>
+								<p class="help-block">Relatif terhadap lebar teks narasi. Di layar HP video selalu selebar layar.</p>
+							</div>
+						</div>
+
+						<div class="form-group">
+							<label class="control-label col-sm-2">Posisi video</label>
+							<div class="col-sm-8">
+								<div class="nar-radio">
+									@foreach (['kiri' => 'Rata kiri', 'tengah' => 'Tengah', 'kanan' => 'Rata kanan'] as $nilai => $teks)
+										<label>
+											<input type="radio" name="video_posisi" value="{{ $nilai }}" @checked(old('video_posisi', $video['posisi']) === $nilai)>
+											{{ $teks }}
+										</label>
+									@endforeach
+								</div>
+								<p class="help-block">Perataan teks paragraf (termasuk rata kiri-kanan) diatur lewat tombol perataan di toolbar editor.</p>
+							</div>
+						</div>
+
+						<div class="form-group">
+							<label class="control-label col-sm-2">Putar otomatis</label>
+							<div class="col-sm-8">
+								<div class="nar-radio">
+									<label>
+										<input type="radio" name="video_otomatis" value="1" @checked(old('video_otomatis', $video['otomatis']))>
+										Ya, langsung diputar saat halaman dibuka
+									</label>
+									<label>
+										<input type="radio" name="video_otomatis" value="0" @checked(! old('video_otomatis', $video['otomatis']))>
+										Tidak, pengunjung menekan tombol putar
+									</label>
+								</div>
+								<p class="help-block">
+									Browser tidak mengizinkan video langsung bersuara sebelum pengunjung berinteraksi dengan halaman.
+									Jika ditahan, video mulai tanpa suara, lalu suaranya menyala saat pengunjung mengetuk video
+									atau di mana saja pada halaman.
+								</p>
+							</div>
+						</div>
 
 						@include('backend.partials.auto-translate-checkbox')
 					</div>
@@ -66,4 +125,28 @@
 			</form>
 		</div>
 	</div>
+
+@push('script')
+<script>
+	(function () {
+		// Pratinjau lebar & posisi video di editor lewat variabel CSS pada wadah editor
+		// (bukan atribut iframe: iframe ikut tersimpan apa adanya ke isi narasi).
+		var editor = document.getElementById('text-editor');
+		var lebar = document.getElementById('video_lebar');
+		var keluaran = document.querySelector('output[for="video_lebar"]');
+		var margin = { kiri: ['0', 'auto'], tengah: ['auto', 'auto'], kanan: ['auto', '0'] };
+		function segarkanVideo() {
+			var posisi = document.querySelector('input[name="video_posisi"]:checked');
+			var m = margin[posisi ? posisi.value : 'tengah'];
+			keluaran.textContent = lebar.value + '%';
+			editor.style.setProperty('--lebar-video', lebar.value + '%');
+			editor.style.setProperty('--video-ml', m[0]);
+			editor.style.setProperty('--video-mr', m[1]);
+		}
+		lebar.addEventListener('input', segarkanVideo);
+		document.querySelectorAll('input[name="video_posisi"]').forEach(function (r) { r.addEventListener('change', segarkanVideo); });
+		segarkanVideo();
+	})();
+</script>
+@endpush
 </x-layouts.backend>

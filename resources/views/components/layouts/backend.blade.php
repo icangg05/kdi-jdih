@@ -89,6 +89,40 @@
 		/* Isi kolom sidebar sampai dasar — hilangkan celah warna di bawah menu */
 		.skin-red .wrapper { background-color: #20262b; }
 		.skin-red .content-wrapper { background-color: #f4f6f9; }
+
+		/* Header & sidebar diam saat halaman digulir; menu sidebar punya scrollbar sendiri.
+		   Setara layout "fixed" AdminLTE, tapi tanpa class .fixed: versi itu butuh plugin
+		   slimScroll (tidak dimuat) dan mencetak error di konsol. Jarak di bawah header
+		   memakai --tinggi-header yang diukur skrip setelah header (header ini 54px, bukan
+		   50px bawaan, karena menu user lebih tinggi; di layar < 768px logo & navbar bertumpuk). */
+		.main-header { position: fixed; top: 0; left: 0; right: 0; }
+		.content-wrapper { padding-top: var(--tinggi-header, 50px); }
+		.main-sidebar { position: fixed; top: 0; bottom: 0; min-height: 0; padding-top: var(--tinggi-header, 50px); }
+		.main-sidebar .sidebar {
+			height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+			/* ruang di dasar: item terakhir tidak tertutup alamat link yang dimunculkan
+			   browser di pojok kiri bawah saat kursor di atas tautan */
+			padding-bottom: 48px;
+			scrollbar-width: thin; scrollbar-color: #4a545c transparent;
+		}
+		.main-sidebar .sidebar::-webkit-scrollbar { width: 8px; }
+		.main-sidebar .sidebar::-webkit-scrollbar-track { background: transparent; }
+		.main-sidebar .sidebar::-webkit-scrollbar-thumb { background: #4a545c; border-radius: 8px; border: 2px solid #20262b; }
+		.main-sidebar .sidebar::-webkit-scrollbar-thumb:hover { background: #5d6872; }
+		@media (max-width: 767px) {
+			.content-wrapper, .main-sidebar { padding-top: var(--tinggi-header, 100px); }
+		}
+		/* Sidebar diciutkan (ikon saja): judul & submenu melayang di kanan ikon saat disorot.
+		   Bawaan AdminLTE position:absolute → terpotong area gulir sidebar. Dijadikan fixed
+		   pada --atas (posisi item, diisi skrip): karena .main-sidebar memakai transform saat
+		   diciutkan, elemen fixed berpatokan padanya (bukan area gulir) sehingga tidak terpotong,
+		   dan menu tetap bisa digulir di layar pendek. */
+		@media (min-width: 768px) {
+			.sidebar-mini.sidebar-collapse .sidebar-menu > li:hover > a > span:not(.pull-right),
+			.sidebar-mini.sidebar-collapse .sidebar-menu > li:hover > .treeview-menu { position: fixed; }
+			.sidebar-mini.sidebar-collapse .sidebar-menu > li:hover > a > span:not(.pull-right) { top: var(--atas, 0); }
+			.sidebar-mini.sidebar-collapse .sidebar-menu > li:hover > .treeview-menu { top: var(--atas-sub, calc(var(--atas, 0px) + 44px)); max-height: 100vh; overflow-y: auto; }
+		}
 		.sidebar .user-panel { padding: 16px 12px; border-bottom: 1px solid rgba(255,255,255,.06); }
 		.sidebar .user-panel > .info { padding-left: 12px; }
 		.sidebar .user-panel > .info > p { font-weight: 600; letter-spacing: -.01em; }
@@ -131,7 +165,35 @@
 <body class="hold-transition skin-red sidebar-mini">
 	<div class="wrapper">
 		@include('backend.partials.header')
+		<script>
+			// Tinggi header yang diam → jarak konten, sidebar & toolbar editor (--tinggi-header).
+			// Diukur, bukan angka tetap: tingginya berubah di HP dan bila isi header diubah.
+			(function () {
+				var header = document.querySelector('.main-header');
+				function ukur() { document.documentElement.style.setProperty('--tinggi-header', header.offsetHeight + 'px'); }
+				ukur();
+				if (window.ResizeObserver) new ResizeObserver(ukur).observe(header);
+				else window.addEventListener('resize', ukur);
+			})();
+		</script>
 		@include('backend.partials.sidebar')
+		<script>
+			// Sidebar diciutkan: posisi judul/submenu melayang mengikuti item yang disorot
+			// (--atas). Submenu yang tak muat di bawah judulnya dibuka ke atas (--atas-sub).
+			document.querySelectorAll('.main-sidebar .sidebar-menu > li').forEach(function (li) {
+				li.addEventListener('mouseenter', function () {
+					var atas = li.getBoundingClientRect().top;
+					li.style.setProperty('--atas', atas + 'px');
+					var sub = li.querySelector(':scope > .treeview-menu');
+					if (!sub) return;
+					li.style.removeProperty('--atas-sub');
+					requestAnimationFrame(function () { // tunggu submenu tampil (:hover) untuk diukur
+						var tinggi = sub.scrollHeight, ruangBawah = window.innerHeight - (atas + 44);
+						if (tinggi > ruangBawah && atas > ruangBawah) li.style.setProperty('--atas-sub', Math.max(0, atas - tinggi) + 'px');
+					});
+				});
+			});
+		</script>
 
 		<div class="content-wrapper">
 			<x-backend.breadcrumb :title="$title" :listNav="$listNav" />

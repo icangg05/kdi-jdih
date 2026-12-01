@@ -1,4 +1,4 @@
-@props(['label', 'key', 'value' => '', 'required' => false, 'placeholder' => '', 'height' => 320])
+@props(['label', 'key', 'value' => '', 'required' => false, 'placeholder' => '', 'height' => 320, 'video' => false])
 
 <div class="form-group field-{{ $key }} @error($key) has-error @enderror">
   <label class="control-label col-sm-2" for="{{ $key }}-editor">
@@ -40,6 +40,9 @@
           <span class="ql-formats">
             <button class="ql-link" type="button"></button>
             <button class="ql-image" type="button"></button>
+            @if ($video)
+              <button class="ql-video" type="button" title="Sisipkan video YouTube"></button>
+            @endif
           </span>
           <span class="ql-formats">
             <button class="ql-clean" type="button"></button>
@@ -70,7 +73,8 @@
        hidden) karena hidden menjadikan elemen scroll container dan mematikan sticky —
        termasuk .wrapper AdminLTE; flow-root menjaga BFC yang tadinya dibuat hidden. */
     .wrapper { overflow: clip; display: flow-root; }
-    .q-shell .q-sticky { position: sticky; top: 0; z-index: 3; }
+    /* menempel tepat di bawah header admin yang diam (--tinggi-header dari layout) */
+    .q-shell .q-sticky { position: sticky; top: var(--tinggi-header, 50px); z-index: 3; }
     .q-shell { border: 1px solid #cbd5e1; border-radius: 6px; overflow: clip; background: #fff; transition: border-color .16s ease, box-shadow .16s ease; }
     .q-shell:focus-within { border-color: #b3241d; box-shadow: 0 0 0 3px rgba(179, 36, 29, .13); }
     .q-shell .ql-toolbar.ql-snow { border: none; border-bottom: 1px solid #e8ecf0; background: #f8fafc; padding: 7px 8px; }
@@ -85,6 +89,8 @@
     .q-shell .ql-snow button:hover .ql-fill, .q-shell .ql-snow button.ql-active .ql-fill { fill: #b3241d; }
     .q-shell .ql-snow button:focus-visible { outline: 2px solid #b3241d; outline-offset: 1px; }
     .q-shell .ql-editor img { cursor: pointer; }
+    /* lebar & posisi video bisa diatur form pemakai lewat variabel CSS di wadah editor */
+    .q-shell .ql-editor .ql-video { width: var(--lebar-video, 100%); height: auto; aspect-ratio: 16 / 9; margin: 8px var(--video-mr, 0) 8px var(--video-ml, 0); border-radius: 6px; }
     .q-shell .q-imgbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid #e8ecf0; background: #fff; font-size: 12.5px; color: #475569; }
     .q-shell .q-imgbar[hidden] { display: none; }
     .q-shell .q-imgbar label { margin: 0; font-weight: 600; }
@@ -93,6 +99,21 @@
     .q-shell .q-imgbar button { border: 1px solid #cbd5e1; background: #fff; border-radius: 4px; padding: 2px 9px; font-size: 12px; }
     .has-error .q-shell { border-color: #b3241d; }
     .q-sink { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+    /* Tooltip tautan/video Quill: berbahasa Indonesia, input cukup lebar untuk URL.
+       Posisinya dijaga tetap di dalam editor lewat opsi `bounds` (lihat skrip). */
+    .q-shell .ql-snow .ql-tooltip { z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 16px); padding: 7px 12px; border-color: #cbd5e1; border-radius: 6px; box-shadow: 0 6px 18px rgba(15, 23, 42, .12); color: #334155; white-space: nowrap; }
+    .q-shell .ql-snow .ql-tooltip.ql-hidden { display: none; }
+    .q-shell .ql-snow .ql-tooltip::before { content: "Buka tautan:"; margin-right: 0; line-height: 1.4; }
+    .q-shell .ql-snow .ql-tooltip[data-mode=link]::before { content: "Tautan:"; }
+    .q-shell .ql-snow .ql-tooltip[data-mode=video]::before { content: "Link YouTube:"; font-weight: 600; }
+    .q-shell .ql-snow .ql-tooltip input[type=text] { width: 300px; min-width: 0; flex: 1; height: 30px; margin: 0; padding: 3px 8px; border-color: #cbd5e1; border-radius: 4px; font-size: 13px; }
+    .q-shell .ql-snow .ql-tooltip input[type=text]:focus { outline: none; border-color: #b3241d; box-shadow: 0 0 0 3px rgba(179, 36, 29, .13); }
+    .q-shell .ql-snow .ql-tooltip a { line-height: 1.4; }
+    .q-shell .ql-snow .ql-tooltip a.ql-action::after { content: "Ubah"; margin-left: 8px; }
+    .q-shell .ql-snow .ql-tooltip a.ql-remove::before { content: "Hapus"; margin-left: 4px; }
+    .q-shell .ql-snow .ql-tooltip.ql-editing a.ql-action::after { content: "Simpan"; margin-left: 0; padding: 4px 12px; border: 0; border-radius: 4px; background: #b3241d; color: #fff; font-weight: 600; }
+    .q-shell .ql-snow .ql-tooltip.ql-editing[data-mode=video] a.ql-action::after { content: "Sisipkan"; }
+    .q-shell .ql-snow .ql-tooltip.ql-editing a.ql-action:hover::after { background: #8f1c17; }
   </style>
 @endpush
 
@@ -125,9 +146,25 @@
           .finally(function() { uploading--; });
       }
 
+      @if ($video)
+        // Quill 2 menyimpan video lewat getSemanticHTML() sebagai <a href>, bukan iframe:
+        // simpan iframe-nya utuh. Didaftarkan sekali per halaman (registrasi Quill global).
+        var Video = Quill.import('formats/video');
+        if (!Video.simpanIframe) {
+          class VideoIframe extends Video {
+            html() { return this.domNode.outerHTML; }
+          }
+          VideoIframe.simpanIframe = true;
+          Quill.register(VideoIframe, true);
+        }
+      @endif
+
       var editor = new Quill('#{{ $key }}-editor', {
         theme: 'snow',
         placeholder: @json($placeholder),
+        // Tooltip tautan/video digeser Quill agar tetap di dalam editor: tanpa ini ia
+        // keluar tepi kiri dan terpotong (.q-shell memakai overflow: clip).
+        bounds: document.getElementById('{{ $key }}-editor').closest('.q-shell'),
         modules: {
           toolbar: '#{{ $key }}-toolbar',
           // Tombol gambar, serta drag-drop & paste file gambar.
@@ -144,11 +181,45 @@
         },
       });
 
+      var tooltip = editor.theme.tooltip;
+      tooltip.textbox.setAttribute('data-link', 'https://…');
+      @if ($video)
+        tooltip.textbox.setAttribute('data-video', 'Tempel link video YouTube');
+
+        // ID video YouTube (11 karakter) dari ID polos atau tautan watch?v=, youtu.be/,
+        // embed/, shorts/ — sama dengan App\Services\NarasiVideo::youtubeId().
+        function youtubeId(url) {
+          url = (url || '').trim();
+          if (!/^[A-Za-z0-9_-]{11}$/.test(url) && !/(youtube(-nocookie)?\.com|youtu\.be)\//i.test(url)) return null;
+          var m = url.match(/(?:^|v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})(?=$|[?&#\/])/);
+          return m ? m[1] : null;
+        }
+
+        // Simpan tooltip video: ubah link YouTube apa pun jadi link embed (Quill sendiri
+        // hanya mengenal watch?v= & youtu.be, sehingga shorts/ID polos gagal diputar);
+        // link bukan YouTube ditolak dan tooltip tetap terbuka.
+        var simpanTooltip = tooltip.save.bind(tooltip);
+        tooltip.save = function() {
+          if (tooltip.root.getAttribute('data-mode') === 'video') {
+            var id = youtubeId(tooltip.textbox.value);
+            if (!id) {
+              alert('Link tidak dikenali. Tempel link video YouTube, misalnya https://www.youtube.com/watch?v=… atau https://youtu.be/…');
+              tooltip.textbox.focus();
+              return;
+            }
+            tooltip.textbox.value = 'https://www.youtube.com/embed/' + id;
+          }
+          simpanTooltip();
+        };
+      @endif
+
       function sync() {
         // getSemanticHTML() mengubah tiap spasi jadi &nbsp; — teks jadi tak bisa dipatahkan
         // dan meluber keluar kontainer di frontend. Kembalikan ke spasi biasa.
         var html = editor.getSemanticHTML().replace(/&nbsp;/g, ' ');
-        sink.value = editor.getText().trim() === '' ? '' : html;
+        // getText() tidak memuat embed: isi yang hanya gambar/video bukan isi kosong.
+        var kosong = editor.getText().trim() === '' && !editor.root.querySelector('img, iframe');
+        sink.value = kosong ? '' : html;
       }
 
       // Hanya menulis ulang saat penyunting benar-benar mengedit. Kalau form dibuka lalu
